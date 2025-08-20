@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Pop-out</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000;
+            color: white;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+        }
+
+        .video-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background: #000;
+        }
+
+        .video-wrapper {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #000;
+        }
+
+        video {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+        }
+
+        .video-controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            background: rgba(0, 0, 0, 0.9);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .control-button {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 4px;
+            transition: background 0.2s ease;
+        }
+
+        .control-button:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .volume-slider {
+            flex: 1;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 2px;
+            outline: none;
+            margin: 0 12px;
+        }
+
+        .volume-slider::-webkit-slider-thumb {
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            background: #00d4ff;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        .time-display {
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.7);
+            min-width: 80px;
+            text-align: right;
+        }
+
+        .video-info {
+            padding: 8px 16px;
+            background: rgba(0, 0, 0, 0.8);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .video-title {
+            font-size: 14px;
+            font-weight: 600;
+            margin: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            font-size: 18px;
+            color: rgba(255, 255, 255, 0.7);
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="loading">Loading video...</div>
+    </div>
+
+    <script>
+        let currentVideo = null;
+        let videoElement = null;
+
+        // Listen for video data from main process
+        window.electronAPI?.onLoadVideo?.((videoData) => {
+            loadVideo(videoData);
+        });
+
+        // Listen for state synchronization
+        window.electronAPI?.onSyncVideoState?.((data) => {
+            syncVideoState(data.videoId, data.state);
+        });
+
+        function loadVideo(videoData) {
+            currentVideo = videoData;
+            
+            const app = document.getElementById('app');
+            app.innerHTML = `
+                <div class="video-container">
+                    <div class="video-info">
+                        <h3 class="video-title">${videoData.title}</h3>
+                    </div>
+                    <div class="video-wrapper">
+                        <video 
+                            id="popout-video" 
+                            src="${videoData.url}" 
+                            ${videoData.thumbnail ? `poster="${videoData.thumbnail}"` : ''}
+                            controls
+                            autoplay
+                        ></video>
+                    </div>
+                    <div class="video-controls">
+                        <button class="control-button" id="play-pause">⏸️</button>
+                        <input 
+                            type="range" 
+                            class="volume-slider" 
+                            id="volume-slider"
+                            min="0" 
+                            max="1" 
+                            step="0.1" 
+                            value="1"
+                        >
+                        <span class="time-display" id="time-display">0:00 / 0:00</span>
+                    </div>
+                </div>
+            `;
+
+            videoElement = document.getElementById('popout-video');
+            setupVideoControls();
+        }
+
+        function setupVideoControls() {
+            if (!videoElement) return;
+
+            const playPauseBtn = document.getElementById('play-pause');
+            const volumeSlider = document.getElementById('volume-slider');
+            const timeDisplay = document.getElementById('time-display');
+
+            // Play/pause button
+            playPauseBtn.addEventListener('click', () => {
+                if (videoElement.paused) {
+                    videoElement.play();
+                } else {
+                    videoElement.pause();
+                }
+            });
+
+            // Volume control
+            volumeSlider.addEventListener('input', (e) => {
+                videoElement.volume = parseFloat(e.target.value);
+            });
+
+            // Video event listeners
+            videoElement.addEventListener('play', () => {
+                playPauseBtn.textContent = '⏸️';
+                notifyStateChange({ isPlaying: true });
+            });
+
+            videoElement.addEventListener('pause', () => {
+                playPauseBtn.textContent = '▶️';
+                notifyStateChange({ isPlaying: false });
+            });
+
+            videoElement.addEventListener('timeupdate', () => {
+                const current = videoElement.currentTime;
+                const duration = videoElement.duration || 0;
+                
+                timeDisplay.textContent = `${formatTime(current)} / ${formatTime(duration)}`;
+                notifyStateChange({ currentTime: current });
+            });
+
+            videoElement.addEventListener('volumechange', () => {
+                volumeSlider.value = videoElement.volume.toString();
+                notifyStateChange({ volume: videoElement.volume });
+            });
+        }
+
+        function syncVideoState(videoId, state) {
+            if (!videoElement || !currentVideo || currentVideo.id !== videoId) return;
+
+            if (state.currentTime !== undefined) {
+                videoElement.currentTime = state.currentTime;
+            }
+            
+            if (state.isPlaying !== undefined) {
+                if (state.isPlaying && videoElement.paused) {
+                    videoElement.play();
+                } else if (!state.isPlaying && !videoElement.paused) {
+                    videoElement.pause();
+                }
+            }
+            
+            if (state.volume !== undefined) {
+                videoElement.volume = state.volume;
+            }
+        }
+
+        function notifyStateChange(state) {
+            if (currentVideo && window.electronAPI?.notifyVideoStateChange) {
+                window.electronAPI.notifyVideoStateChange(currentVideo.id, state);
+            }
+        }
+
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins}:${secs.toString().padStart(2, '0')}`;
+        }
+    </script>
+</body>
+</html>

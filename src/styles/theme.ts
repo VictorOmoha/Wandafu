@@ -1,0 +1,36 @@
+export const theme = {
+  colors: {
+    background: '#0a0a0a',
+    surface: '#1a1a1a',
+    sidebar: '#1a1a1a',
+    tabBar: '#2a2a2a',
+    border: '#333333',
+    text: '#ffffff',
+    textSecondary: '#cccccc',
+    primary: '#007acc',
+    primaryHover: '#0099ff',
+    accent: '#007acc',
+    accentHover: '#0099ff',
+    disabled: '#666666',
+    error: '#ff4444',
+    success: '#44ff44',
+    warning: '#ffaa44',
+    info: '#44aaff',
+    primaryLight: 'rgba(0, 122, 204, 0.1)',
+  },
+  fonts: {
+    primary: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    mono: '"JetBrains Mono", "Fira Code", Consolas, monospace',
+  },
+  sizes: {
+    sidebar: '300px',
+    tabBar: '80px',
+    borderRadius: '8px',
+    borderRadiusSmall: '4px',
+  },
+  animations: {
+    fast: '0.15s ease-out',
+    medium: '0.3s ease-out',
+    slow: '0.5s ease-out',
+  },
+}
